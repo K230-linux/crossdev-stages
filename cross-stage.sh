@@ -103,6 +103,7 @@ prepare_stage1() {
 install_stage1() {
     ROOT=$1 USE=build riscv64-unknown-linux-gnu-emerge -k -b baselayout
     ROOT=$1 riscv64-unknown-linux-gnu-emerge -k -b ${STAGE1_PACKAGES}
+    ROOT=$1 riscv64-unknown-linux-gnu-emerge -k -b -o perf
     ROOT=$1 USE=build riscv64-unknown-linux-gnu-emerge -k -b portage
 }
 

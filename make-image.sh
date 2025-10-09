@@ -73,6 +73,7 @@ copy_to_root() {
     mkdir -p $root
     cp -a $STAGE_DIR/* $root
     INSTALL_MOD_PATH=$root make -C $BUILD_DIR/linux modules_install
+    make -C $BUILD_DIR/linux/tools/perf V=1 WERROR=0 DESTDIR=$(pwd)/$root/usr/ install
     setup_service sshd default
     setup_service metalog default
     setup_service ntp-client default
