@@ -45,8 +45,8 @@ ADDITIONAL_PACKAGES="
 PROFILE=default/linux/riscv/23.0/rv64/lp64d
 # Please report bugs and link them to https://gcc.gnu.org/bugzilla/show_bug.cgi?id=116242
 # GCC_VER=16.0.9999
-GCC_VER=16.0.0_p20250907
-OUR_CFLAGS="-O3 -march=rv64gcv_zvl256b -pipe"
+GCC_VER=16.0.0_p20251005
+OUR_CFLAGS="-O3 -march=rv64gcv_zvl128b -pipe"
 #OUR_CFLAGS="-O3 -pipe"
 OUR_CHOST=riscv64-unknown-linux-gnu
 OUR_KEYWORD=riscv
@@ -129,8 +129,8 @@ install_clang() {
 }
 
 install_boot() {
-    # dracut and busybox must be installed on host and target
-    ROOT=$1 riscv64-unknown-linux-gnu-emerge busybox dracut
+    # busybox must be installed on host and target
+    ROOT=$1 riscv64-unknown-linux-gnu-emerge busybox
 }
 
 install_more() {

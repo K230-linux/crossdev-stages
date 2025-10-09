@@ -17,7 +17,7 @@ Build Gentoo stages leveraging crossdev
 # Needed to build all the stages
 emerge crossdev merge-usr git
 # Needed to build the bootloader and kernel
-emerge u-boot-tools dtc dracut busybox
+emerge u-boot-tools dtc busybox
 # Needed to investigate the image
 emerge bubblewrap
 # Needed to assemble the whole image

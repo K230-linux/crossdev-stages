@@ -1,11 +1,12 @@
 #!/bin/bash
 
-TAG="k1-bl-v2.2.7-release"
-OPENSBI_TAG=k1-opensbi
-OPENSBI_REPO="https://github.com/cyyself/opensbi"
-U_BOOT_REPO="https://gitee.com/bianbu-linux/uboot-2022.10.git"
-FIRMWARE_REPO="https://gitee.com/bianbu-linux/buildroot-ext.git"
-KERNEL_REPO="https://gitee.com/bianbu-linux/linux-6.6.git"
+OPENSBI_TAG="k230"
+OPENSBI_REPO="https://github.com/k230-linux/opensbi.git"
+U_BOOT_TAG="k230"
+#U_BOOT_TAG="k230-linux"
+U_BOOT_REPO="https://github.com/k230-linux/k230-vendor-uboot.git"
+KERNEL_TAG="k230-v6.12.y"
+KERNEL_REPO="https://github.com/k230-linux/k230-linux-kernel.git"
 
 BASE_DIR=$(dirname $(readlink -f "$0"))
 
@@ -22,7 +23,7 @@ BUILD_DIR=$1
 STAGE_DIR=$2
 
 export CROSS_COMPILE=riscv64-unknown-linux-gnu-
-export OPENSBI="$BUILD_DIR"/opensbi/build/platform/generic/firmware/fw_dynamic.bin
+export OPENSBI="$BUILD_DIR"/opensbi/build/platform/generic/firmware/fw_payload.bin
 export ARCH=riscv
 
 checkout() {
@@ -39,22 +40,22 @@ checkout() {
 checkout_all() {
     mkdir -p "$BUILD_DIR"
     checkout $OPENSBI_REPO $OPENSBI_TAG opensbi
-    checkout $U_BOOT_REPO $TAG u-boot
-    checkout $KERNEL_REPO $TAG linux
-    checkout $FIRMWARE_REPO $TAG firmware
+    checkout $U_BOOT_REPO $U_BOOT_TAG u-boot
+    checkout $KERNEL_REPO $KERNEL_TAG linux
 }
 
 build_bootloader() {
     pushd $BUILD_DIR
-    make -C opensbi PLATFORM=generic PLATFORM_DEFCONFIG=defconfig -j$(nproc) LLVM=1
-    make -C u-boot k1_defconfig
+    make -C opensbi PLATFORM=generic FW_PAYLOAD=y FW_PAYLOAD_PATH="$(pwd)/linux/arch/riscv/boot/Image" -j"$(nproc)"
+    make -C u-boot k230_canmv_defconfig
     make -C u-boot -j$(nproc)
     popd
 }
 
 build_linux() {
     pushd $BUILD_DIR
-    make -C linux k1_defconfig
+    make -C linux k230_evb_linux_enable_vector_defconfig
+    make -C linux dtbs -j$(nproc)
     make -C linux -j$(nproc)
     make -C linux modules -j$(nproc)
     popd
@@ -72,12 +73,6 @@ copy_to_root() {
     mkdir -p $root
     cp -a $STAGE_DIR/* $root
     INSTALL_MOD_PATH=$root make -C $BUILD_DIR/linux modules_install
-    mkdir -p $root/lib/firmware
-    cp -a $BUILD_DIR/firmware/board/spacemit/k1/target_overlay/lib/firmware/* $root/lib/firmware
-    # assumes we have linux-firmware installed
-    cp -a /lib/firmware/rtw89 $root/lib/firmware/
-    mkdir -p $root/etc/dracut.conf.d
-    echo 'install_items+=" /lib/firmware/esos.elf "' > $root/etc/dracut.conf.d/firmware.conf
     setup_service sshd default
     setup_service metalog default
     setup_service ntp-client default
@@ -94,23 +89,25 @@ copy_to_boot() {
     local boot=$BUILD_DIR/gen/boot
     local root=$BUILD_DIR/gen/root
     mkdir -p $boot
-    cp $BUILD_DIR/linux/arch/riscv/boot/Image.gz.itb $boot
-    cp $BUILD_DIR/linux/arch/riscv/boot/dts/spacemit/*.dtb $boot
-    cat <<- EOF > $boot/env_k1-x.txt
-// Common parameter
-console=ttyS0,115200
-init=/init
-bootdelay=0
-loglevel=8
+    mkdir -p $boot/dtbs
+    cp $BUILD_DIR/linux/arch/riscv/boot/dts/canaan/*.dtb $boot/dtbs
+    mkdir -p $boot/extlinux
+    cat > $boot/extlinux/extlinux.conf << EOF
+DEFAULT gentoo
+TIMEOUT 0
 
-knl_name=Image.gz.itb
-ramdisk_name=initramfs.img
-// Workaround bogus UUID computation
-set_root_arg=setenv bootargs  root=/dev/mmcblk0p6
+LABEL gentoo
+    LINUX /vmlinuz-6.12.3
+    FDT /dtbs/k230_canmv.dtb
+    APPEND root=/dev/mmcblk1p2 rw rootwait rootfstype=ext4 console=ttyS0,115200n8 earlycon=sbi
 EOF
-    DRACUT_INSTALL=/usr/lib/dracut/dracut-install \
-       dracut -f --no-early-microcode --no-kernel -m "busybox" --gzip \
-           --sysroot $root --tmpdir /var/tmp/ $boot/initramfs.img generic
+    python make-k230-firmware.py -i $BUILD_DIR/u-boot/spl/u-boot-spl.bin -o $BUILD_DIR/u-boot/fn_u-boot-spl.bin
+    gzip -fkn9 $BUILD_DIR/u-boot/u-boot.bin
+    mkimage -A riscv -C gzip -O u-boot -T firmware -a 0 -e 0 -n uboot \
+        -d $BUILD_DIR/u-boot/u-boot.bin.gz $BUILD_DIR/u-boot/ug_u-boot.bin
+    gzip -fkn9 $OPENSBI
+    mkimage -A riscv -C gzip -O linux -T kernel -a 0 -e 0 -n linux \
+        -d $OPENSBI.gz $boot/vmlinuz-6.12.3
 }
 
 generate_image() {
@@ -122,8 +119,8 @@ generate_image() {
 }
 
 checkout_all
-build_bootloader
 build_linux
+build_bootloader
 copy_to_root
 copy_to_boot
 generate_image
